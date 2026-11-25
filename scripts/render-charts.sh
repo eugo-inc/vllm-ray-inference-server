@@ -21,9 +21,9 @@
 #   charts/nvidia-gpu-config-timeslicing.yaml  with the opt-in GPU time-slicing on
 #   charts/ray-serve-llm-scaling.yaml  in-pod autoscaling from 1 to 2 replicas sharing the GPU
 #   charts/ray-serve-llm-cache-<mode>.yaml  compileCache.mode node and shared
-#   charts/ray-serve-llm-interval*.yaml  server.streamBatchingIntervalMs 12.5, null (Ray Serve
-#                                LLM's own setting), and its bounds 0.001 and 60000, away from
-#                                its default 0
+#   charts/ray-serve-llm-interval*.yaml  server.streamBatchingIntervalMs 12.5, 0 (each token in
+#                                its own write), null (Ray Serve LLM's own setting), and its
+#                                bounds 0.001 and 60000, away from its default 20
 #   charts/<chart>-keda.yaml     every chart with global.scaleOut.mode=keda and that case's
 #                                values files, and notebook-compare-keda.yaml with the
 #                                comparison on too
@@ -222,10 +222,13 @@ for cache in node shared; do
   helm template ray-serve-llm charts/all/ray-serve-llm --namespace vllm-inference "${FARGS[@]}" "${SETS[@]}" \
     --set compileCache.mode="${cache}" > "${RENDER_DIR}/charts/ray-serve-llm-cache-${cache}.yaml"
 done
-# The streamed-token write interval away from its default 0 (charts/all/ray-serve-llm/templates/configmap.yaml):
-# a number (--set reads 12.5 as a string, so it goes in as JSON), and null, which Helm treats as no value.
+# The streamed-token write interval away from its default 20 (charts/all/ray-serve-llm/templates/configmap.yaml):
+# a number (--set reads 12.5 as a string, so it goes in as JSON), 0 (written, since it is not the default), and null,
+# which Helm treats as no value.
 helm template ray-serve-llm charts/all/ray-serve-llm --namespace vllm-inference "${FARGS[@]}" "${SETS[@]}" \
   --set-json server.streamBatchingIntervalMs=12.5 > "${RENDER_DIR}/charts/ray-serve-llm-interval.yaml"
+helm template ray-serve-llm charts/all/ray-serve-llm --namespace vllm-inference "${FARGS[@]}" "${SETS[@]}" \
+  --set-json server.streamBatchingIntervalMs=0 > "${RENDER_DIR}/charts/ray-serve-llm-interval-zero.yaml"
 helm template ray-serve-llm charts/all/ray-serve-llm --namespace vllm-inference "${FARGS[@]}" "${SETS[@]}" \
   --set server.streamBatchingIntervalMs=null > "${RENDER_DIR}/charts/ray-serve-llm-interval-null.yaml"
 # The bounds the chart, the values check and the server share: written as plain decimals, which the server reads.

@@ -73,7 +73,7 @@ def test_defaults_change_nothing():
     assert "minReplicas" not in server and "maxReplicas" not in server
     assert server["gpuPerReplica"] == 1 and server["gpuCount"] == 1
     assert server["metricsPort"] == 8080
-    assert server["streamBatchingIntervalMs"] == 0
+    assert server["streamBatchingIntervalMs"] == 20
     assert SERVER_VALUES["compileCache"]["mode"] == "none"
     assert SERVER_VALUES["modelStorage"]["accessMode"] == "ReadWriteOnce"
     assert set(SERVER_VALUES["scaleOut"]) >= {"minPods", "maxPods", "waitingRequestsPerPod", "pollingIntervalSeconds",
@@ -362,7 +362,7 @@ def test_reuse_in_values_global_passes_validate_values(tmp_path):
 def test_validate_values_reads_exponent_numbers_as_helm_does(tmp_path, written, refusal):
     """A number in exponent form in a values file is a number in validate-values.sh, as in the chart: 5e1 passes, and
     1e-7 is refused as a number, with the chart's message."""
-    proc = validate_values(tmp_path, "charts/all/ray-serve-llm/values.yaml", "  streamBatchingIntervalMs: 0\n",
+    proc = validate_values(tmp_path, "charts/all/ray-serve-llm/values.yaml", "  streamBatchingIntervalMs: 20\n",
                            f"  streamBatchingIntervalMs: {written}\n")
     if refusal is None:
         assert proc.returncode == 0, proc.stderr

@@ -175,8 +175,9 @@ edit them by hand; `patternizer upgrade` rewrites them. You may add targets to `
    Ray sees enough GPUs for `max_replicas` replicas (exit 2 when it does not and `max_replicas` is above 1), starts
    Serve on `0.0.0.0:8000`, and runs the Ray Serve LLM app `llm`. `serve.run` returns once the app is RUNNING,
    which means the model is loaded. `stream_batching_interval_ms` goes to `LLMConfig.experimental_configs`, from
-   which Ray Serve LLM reads how long it collects a streamed answer's tokens before each write (0: every token as
-   vLLM yields it); with `null` the key is left out, and Ray Serve LLM's `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS`
+   which Ray Serve LLM reads how long it collects a streamed answer's tokens before each write (20 ms by default;
+   the last write goes out as soon as the answer ends; 0: every token as vLLM yields it, one write and one Ray
+   message per token); with `null` the key is left out, and Ray Serve LLM's `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS`
    (read when Ray Serve LLM is imported; 50 when unset) decides. The server logs the interval it passes, and a
    warning when that variable is set to a value other than the key's, which overrides it. It refuses to start when
    that variable is set but Python's `float()` does not read it as a number (empty, or text such as `50ms`), since
@@ -211,8 +212,8 @@ http_port: 8000
 # target_ongoing_requests: null  # server.autoscaling.targetOngoingRequests; required when max_replicas > 1
 # gpu_per_replica: null          # server.gpuPerReplica; null: one GPU per tensor- and pipeline-parallel worker
 # metrics_port: 8080             # server.metricsPort
-# stream_batching_interval_ms: 0 # server.streamBatchingIntervalMs; 0: each streamed token as vLLM generates it,
-#                                # 0.001 to 60000: milliseconds per write, null: Ray Serve LLM's own setting
+# stream_batching_interval_ms: 20 # server.streamBatchingIntervalMs; 0.001 to 60000: milliseconds per write,
+#                                 # 0: each streamed token as vLLM generates it, null: Ray Serve LLM's own setting
 ```
 
 `serve_app.py` refuses a config it cannot run, with a message that names the key: among others a `max_replicas`
@@ -288,9 +289,9 @@ and uses a serving certificate; the Route uses `reencrypt` termination.
   deletes the pod and saves `results.json`.
   A side's `args` follow its preset's own: `vllm serve` flags for `vllm-openai`, and vLLM engine
   arguments in the server's own syntax for `ray-serve-llm` (`serve_app.engine_flags`, "How the server starts").
-  The `ray-serve-llm` preset also starts a side with `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS=0` and
-  `RHVP_STREAM_BATCHING_INTERVAL_MS=null` (`plan.side_spec`), so the side sends each streamed token as it is
-  generated, as the chart's server does by default. A side mounts the live server's ConfigMap `ray-serve-llm-config`,
+  The `ray-serve-llm` preset also starts a side with `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS=20`
+  (`plan.RAY_SERVE_LLM_STREAM_INTERVAL_MS`) and `RHVP_STREAM_BATCHING_INTERVAL_MS=null` (`plan.side_spec`), so the
+  side writes a streamed answer every 20 ms, as the chart's server does by default. A side mounts the live server's ConfigMap `ray-serve-llm-config`,
   not `plan.llm_yaml` (the docker backend's file, with the key `null`), so without the second variable it would take
   the live server's interval; the variable makes it `null` and leaves Ray Serve LLM's variable to decide. A side on
   an older image, whose `serve_app.py` knows neither the key nor the second variable, ignores the key with a warning,
