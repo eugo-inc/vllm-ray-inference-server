@@ -41,7 +41,7 @@ way each time, so you can see what the upstream stack does on your GPU. It needs
   seconds.
 - **Separate from OpenShift AI.** The server is one pod in a plain Deployment, running Ray Serve LLM with the vLLM
   engine from PyPI (Ray 2.60.0, vLLM 0.29.0, PyTorch 2.13.0) on NVIDIA's CUDA 13.0.3 UBI 9 image. It uses no
-  KServe, no KubeRay and no Red Hat AI Inference Server image: the chart has no KServe `InferenceService` or
+  KServe, no KubeRay and no Red Hat AI Inference image: the chart has no KServe `InferenceService` or
   `ServingRuntime`.
 - **Its own GPU operators, or the cluster's.** By default the pattern installs Node Feature Discovery and the NVIDIA
   GPU Operator itself, with its own OperatorGroups and settings, so it needs a cluster that runs neither. On a cluster
