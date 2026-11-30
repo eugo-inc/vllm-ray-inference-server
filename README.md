@@ -551,6 +551,8 @@ oc annotate scaledobject/ray-serve-llm -n vllm-inference autoscaling.keda.sh/pau
      and two settings that Ray Serve LLM itself refuses once Ray has started, `--disable-log-stats` and a
      `--distributed-executor-backend` other than `ray`. `--config` and `--print-config` are the server's own
      options, not vLLM's, and `--help` lists these rules;
+   - both sides may use the same image with different `args`, to compare two sets of engine settings on one image;
+     only their `name`s must differ. Such a run has not been made on OpenShift;
    - check `runName`, `rounds` (`count`, `warmup`, `twins`), `load` and `analysis` (`alpha`, `primary`). The
      comments there explain each setting.
 3. Commit and push. Argo CD creates the Job `compare-<runName>-<hash>` in `vllm-notebook`. On OpenShift the
