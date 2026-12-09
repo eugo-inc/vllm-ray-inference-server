@@ -181,10 +181,11 @@ edit them by hand; `patternizer upgrade` rewrites them. You may add targets to `
    (read when Ray Serve LLM is imported; 50 when unset) decides. The server logs the interval it passes, and a
    warning when that variable is set to a value other than the key's, which overrides it. It refuses to start when
    that variable is set but Python's `float()` does not read it as a number (empty, or text such as `50ms`), since
-   Ray Serve LLM then fails to import. Checked on CPU only, in
-   images with Ray 2.60.0 and a Ray 2.61 development build: the rendered `llm.yaml` gave Ray Serve LLM's own
-   `LLMServer` an interval of 0 by default (also with the variable at 50), 12.5 when set to 12.5, and with `null`
-   the variable's value (50 when unset); not with a running engine, and not with many streams at once.
+   Ray Serve LLM then fails to import. Checked on CPU only, with Ray 2.60.0 from PyPI on an image with vLLM 0.33.0
+   (not this image's 0.29.0) and with a Ray 2.61 build: the rendered `llm.yaml` gave Ray Serve LLM's own `LLMServer`
+   an interval of 20 by default (also with the variable at 50), 0 when set to 0, 12.5 when set to 12.5, and with
+   `null` the variable's value (50 when unset); not in this image, not with a running engine, and not with many
+   streams at once.
 4. It then writes the ready file `/tmp/r/rhvp-ready` and waits for SIGTERM. Until then it checks the app every 10
    seconds (every second while `max_replicas` is above `min_replicas`): it removes the ready file when the app stops
    being RUNNING, and logs one `rhvp-scale` line for each replica count that changed. Adding or removing a replica

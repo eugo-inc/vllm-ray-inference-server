@@ -927,7 +927,8 @@ over the whole level, is not timed per token.
     `global.gpuOperators: reuse`, that reuses those two Operators instead of installing its own. That setting is now on
     `main` ([Reuse the cluster's GPU operators](#reuse-the-clusters-gpu-operators)). Mode `levels` with the comparison's
     default settings: side A upstream `vllm/vllm-openai` v0.33.0 (preset `vllm-openai`), side B this pattern's own server from the cluster's
-    internal registry (preset `ray-serve-llm`, vLLM 0.29.0), one warm-up launch per side, then 8 rounds with twins, 60 s
+    internal registry (preset `ray-serve-llm`, vLLM 0.29.0, which then sent each streamed token in its own write, before
+    the default became a write every 20 ms), one warm-up launch per side, then 8 rounds with twins, 60 s
     at each of 1, 8 and 32 concurrent streams. All 34 launches finished, in 3 hours 46 minutes, with DCGM energy
     figures. No engine was started again and no load timed out. All 4 primary cases got a verdict, each in upstream's
     favor (medians of A and B): time to first answer SLOWER (73.47 s and 200.36 s), the median time to first token at 32
@@ -1431,7 +1432,7 @@ Speed once serving, through this pattern's server against upstream as shipped (o
 |---|---|---|---|
 | Time to first token on short prompts, in the 8 start-up rounds above (these rounds ran versions of this pattern's server and compare mode from before the "Streamed answers" setting existed, so tokens went out in Ray Serve LLM's default 50 ms bursts, and most of each figure is the wait for the first burst) | 58.3 ms | 55.9 ms | Eugo lower in 8 of 8 rounds, by a median of 2.4 ms. A secondary measure under the rule: it describes the run and is not a finding. |
 | Time between tokens, in the same rounds (with the same 50 ms bursts) | 2.91 ms | 2.97 ms | A tie. A secondary measure under the rule: it describes the run and is not a finding. The bursts make this figure lower than the real time per token, which the next row measures. |
-| Time per output token with the server sending each token as it is generated (the 50 ms bursts turned off, as the server now does by default), in a separate short check (2 starts per side, in both orders) | 5.793 ms | 5.797 ms | A tie: 0.004 ms (0.1%) apart, inside the check's 0.040 ms noise bar (the largest gap between the two starts of any one server setup in the check, under a rule set before it ran). |
+| Time per output token with the server sending each token as it is generated (the 50 ms bursts turned off), in a separate short check (2 starts per side, in both orders) | 5.793 ms | 5.797 ms | A tie: 0.004 ms (0.1%) apart, inside the check's 0.040 ms noise bar (the largest gap between the two starts of any one server setup in the check, under a rule set before it ran). |
 
 The time per output token is a tie, and most of it is set by the hardware here. At one stream, each output token
 needs all of the model's weights read from memory once: about 0.99 GB for Qwen2.5-0.5B-Instruct.
