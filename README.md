@@ -423,13 +423,15 @@ curl -s http://localhost:8000/v1/chat/completions \
 The `model` field is `global.model.id`. Any OpenAI-compatible client works with `base_url` set to
 `http://localhost:8000/v1`.
 
-**Streamed answers.** With `"stream": true`, the server sends each token as soon as vLLM generates it:
-`server.streamBatchingIntervalMs: 0` in `charts/all/ray-serve-llm/values.yaml`. Before this setting existed, the server
-used Ray Serve LLM's own default, which sends what has arrived every 50 ms, so each token, the first one included, can
-wait up to 50 ms. To send tokens that way again, set a number of milliseconds from 0.001 to 60000 (`50` for that
-default), or `null` for Ray Serve LLM's own default, 50 ms (the chart does not set its
-`RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS` variable). Fewer, larger writes may cost less CPU when many streams run at
-once; that has not been measured here.
+**Streamed answers.** With `"stream": true`, the server sends what vLLM has generated every 20 ms:
+`server.streamBatchingIntervalMs: 20` in `charts/all/ray-serve-llm/values.yaml`. Each token, the first one included,
+can wait up to 20 ms, and the last write goes out as soon as the answer ends, so a whole answer takes no longer. Ray
+Serve LLM carries each write from the model's replica to the client as one message, so with many streams at once the
+interval caps the messages: 32 streams make at most 1,600 a second, where one write per token makes one message per
+token. To send each token as soon as vLLM generates it, set `0`; another number of milliseconds from 0.001 to 60000
+sets another interval, and `null` gives Ray Serve LLM's own default, 50 ms (the chart does not set its
+`RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS` variable). A server image built before this default changed keeps its own
+default of 0 until it is rebuilt.
 
 **Optional Route.** Set `route.enabled: true` in `charts/all/ray-serve-llm/values.yaml` in your fork and push. The
 Route raises the router timeout to 10 minutes. It has no authentication: anyone who can reach the cluster's router
@@ -830,16 +832,17 @@ under the same tag is not a new run: change the digest, or `runName`.
 Time to first token and inter-token latency are timed where GuideLLM receives the streamed text. A serving layer
 that sends several generated tokens in one streamed write moves the first token later and shortens the measured
 gaps between tokens, compared with a server that sends each token as it is generated. The `ray-serve-llm` preset
-starts its sides with `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS=0` and `RHVP_STREAM_BATCHING_INTERVAL_MS=null`, so they
-send each token as it is generated, as the pattern's server does by default ("Streamed answers", under "Using the
+starts its sides with `RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS=20` and `RHVP_STREAM_BATCHING_INTERVAL_MS=null`, so they
+write a streamed answer every 20 ms, as the pattern's server does by default ("Streamed answers", under "Using the
 API"). The second variable sets the server's `stream_batching_interval_ms` to `null` whatever the side's `llm.yaml`
 holds, and Ray Serve LLM's variable then decides. With docker that file is the run's own, which also leaves the key
 `null`; on OpenShift a side reads the live server's ConfigMap, whose interval the variable replaces. An image of the
 server built before these settings existed ignores the key with a warning and does not know the second variable, and
 Ray Serve LLM's variable sets the same. A side's own `env` can set either variable to another value, such as
-`RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS=50`, Ray Serve LLM's own default; between such a side and a `vllm-openai`
-side these two figures can differ for that reason alone, and the comparison does not correct for it. Output tokens
-per second, over the whole level, is not timed per token.
+`RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS=0` (each token in its own write) or `50`, Ray Serve LLM's own default. With any
+interval above 0, these two figures of a `ray-serve-llm` side and a `vllm-openai` side, which writes each token as it
+is generated, can differ for that reason alone, and the comparison does not correct for it. Output tokens per second,
+over the whole level, is not timed per token.
 
 ### What has not been checked
 
@@ -924,7 +927,8 @@ per second, over the whole level, is not timed per token.
     `global.gpuOperators: reuse`, that reuses those two Operators instead of installing its own. That setting is now on
     `main` ([Reuse the cluster's GPU operators](#reuse-the-clusters-gpu-operators)). Mode `levels` with the comparison's
     default settings: side A upstream `vllm/vllm-openai` v0.33.0 (preset `vllm-openai`), side B this pattern's own server from the cluster's
-    internal registry (preset `ray-serve-llm`, vLLM 0.29.0), one warm-up launch per side, then 8 rounds with twins, 60 s
+    internal registry (preset `ray-serve-llm`, vLLM 0.29.0, which then sent each streamed token in its own write, before
+    the default became a write every 20 ms), one warm-up launch per side, then 8 rounds with twins, 60 s
     at each of 1, 8 and 32 concurrent streams. All 34 launches finished, in 3 hours 46 minutes, with DCGM energy
     figures. No engine was started again and no load timed out. All 4 primary cases got a verdict, each in upstream's
     favor (medians of A and B): time to first answer SLOWER (73.47 s and 200.36 s), the median time to first token at 32
@@ -1428,7 +1432,7 @@ Speed once serving, through this pattern's server against upstream as shipped (o
 |---|---|---|---|
 | Time to first token on short prompts, in the 8 start-up rounds above (these rounds ran versions of this pattern's server and compare mode from before the "Streamed answers" setting existed, so tokens went out in Ray Serve LLM's default 50 ms bursts, and most of each figure is the wait for the first burst) | 58.3 ms | 55.9 ms | Eugo lower in 8 of 8 rounds, by a median of 2.4 ms. A secondary measure under the rule: it describes the run and is not a finding. |
 | Time between tokens, in the same rounds (with the same 50 ms bursts) | 2.91 ms | 2.97 ms | A tie. A secondary measure under the rule: it describes the run and is not a finding. The bursts make this figure lower than the real time per token, which the next row measures. |
-| Time per output token with the server sending each token as it is generated (the 50 ms bursts turned off, as the server now does by default), in a separate short check (2 starts per side, in both orders) | 5.793 ms | 5.797 ms | A tie: 0.004 ms (0.1%) apart, inside the check's 0.040 ms noise bar (the largest gap between the two starts of any one server setup in the check, under a rule set before it ran). |
+| Time per output token with the server sending each token as it is generated (the 50 ms bursts turned off), in a separate short check (2 starts per side, in both orders) | 5.793 ms | 5.797 ms | A tie: 0.004 ms (0.1%) apart, inside the check's 0.040 ms noise bar (the largest gap between the two starts of any one server setup in the check, under a rule set before it ran). |
 
 The time per output token is a tie, and most of it is set by the hardware here. At one stream, each output token
 needs all of the model's weights read from memory once: about 0.99 GB for Qwen2.5-0.5B-Instruct.

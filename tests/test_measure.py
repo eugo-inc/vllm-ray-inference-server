@@ -96,7 +96,7 @@ def test_decode_leaves_out_the_first_writes_tokens_by_running_count():
 
 
 def test_one_token_per_write_leaves_out_only_the_first_token():
-    # The server's default (streamBatchingIntervalMs 0): each token is its own network write, 5 ms apart.
+    # streamBatchingIntervalMs 0: each token is its own network write, 5 ms apart.
     def counted(text: str, so_far: int) -> dict:
         return {**_text(text), "usage": {"prompt_tokens": 300, "completion_tokens": so_far,
                                          "total_tokens": 300 + so_far}}

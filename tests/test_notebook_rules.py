@@ -200,7 +200,7 @@ def test_the_required_sentences():
     assert not any(term in text for text in word_strings() for term in ("either way", "p-value", "percent"))
     assert words.STREAM_INTERVAL_NOTE == (
         "How often Ray Serve LLM sends streamed tokens follows the server's streamBatchingIntervalMs setting; by "
-        "default it sends each token as soon as it is generated.")
+        "default it sends what has been generated every 20 ms.")
     assert words.BASELINE == ("Stock vLLM 0.29.0 · Ray 2.60.0 · PyTorch 2.13.0 from PyPI · Python 3.12 · NVIDIA CUDA "
                               "13.0.3 UBI 9 image")
     assert words.IN_THIS_RUN == "In this run"

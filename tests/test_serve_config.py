@@ -88,7 +88,7 @@ def test_contract_file_loads_unchanged(tmp_path):
         "http_host": "0.0.0.0",
         "http_port": 8000,
         "metrics_port": 8080,
-        "stream_batching_interval_ms": 0,
+        "stream_batching_interval_ms": 20,
     }
 
 
@@ -282,7 +282,7 @@ def test_llm_config_kwargs_for_the_contract_file(tmp_path):
             "revision": REV,
         },
         "deployment_config": {"autoscaling_config": {"min_replicas": 1, "max_replicas": 1}},
-        "experimental_configs": {"stream_batching_interval_ms": 0},
+        "experimental_configs": {"stream_batching_interval_ms": 20},
     }
     # accelerator_type is omitted when null; LLMConfig's default is None.
     assert "accelerator_type" not in kwargs
@@ -467,10 +467,10 @@ def test_chart_defaults_are_the_servers():
     # gpu_per_replica null means one GPU per worker; the chart's default has one worker.
     assert values["engineKwargs"]["tensor_parallel_size"] == 1 and values["gpuPerReplica"] == 1
     assert values["metricsPort"] == defaults["metrics_port"] == 8080
-    assert values["streamBatchingIntervalMs"] == defaults["stream_batching_interval_ms"] == 0
+    assert values["streamBatchingIntervalMs"] == defaults["stream_batching_interval_ms"] == 20
     template = (REPO / "charts/all/ray-serve-llm/templates/configmap.yaml").read_text()
     assert "(ne (float64 $share) 1.0)" in template and "(ne (float64 $metrics) 8080.0)" in template
-    assert "(eq (float64 $interval) 0.0)" in template
+    assert "(eq (float64 $interval) 20.0)" in template
     assert "rhvp_scale.py" in re.search(r"^COPY .*serve_app\.py.*$", CONTAINERFILE, re.M).group(0)
 
 
@@ -483,11 +483,23 @@ STREAM_REFUSAL = "stream_batching_interval_ms must be null, 0, or a number of mi
 INTERVAL_VAR = "RHVP_STREAM_BATCHING_INTERVAL_MS"
 
 
-def test_stream_interval_default_sends_each_token_at_once(tmp_path):
-    """0 is the default: Ray Serve LLM's Batcher then passes each token on as vLLM yields it."""
-    assert serve_app.DEFAULTS["stream_batching_interval_ms"] == 0
+def test_stream_interval_default_writes_every_20_ms(tmp_path):
+    """20 ms is the default: Ray Serve LLM's Batcher then writes what has arrived every 20 ms (one Ray message per
+    write, not per token), and the last write as soon as the answer ends."""
+    assert serve_app.DEFAULTS["stream_batching_interval_ms"] == 20
     cfg = load_config(write(tmp_path, "model_id: m\nmodel_source: org/m\n"), {})
+    assert cfg["stream_batching_interval_ms"] == 20
+    assert build_llm_config_kwargs(cfg)["experimental_configs"] == {"stream_batching_interval_ms": 20}
+
+
+@pytest.mark.parametrize("value", [0, 0.0])
+def test_stream_interval_zero_still_sends_each_token_at_once(tmp_path, value):
+    """0 stays a valid setting and reaches Ray Serve LLM as 0 (not dropped as falsy, not replaced by the default):
+    its Batcher then passes each token on as vLLM yields it."""
+    cfg = load_config(write(tmp_path, contract_with(stream_batching_interval_ms=value)), {})
     assert cfg["stream_batching_interval_ms"] == 0
+    assert build_llm_config_kwargs(cfg)["experimental_configs"] == {"stream_batching_interval_ms": 0}
+    cfg = load_config(write(tmp_path, CONTRACT_YAML), {INTERVAL_VAR: "0"})
     assert build_llm_config_kwargs(cfg)["experimental_configs"] == {"stream_batching_interval_ms": 0}
 
 
@@ -518,7 +530,7 @@ def test_invalid_stream_interval_is_rejected(tmp_path, value):
 def test_ray_serve_llms_variable_does_not_change_the_config(tmp_path):
     """Ray Serve LLM's own variable does not change the config: the key overrides it inside Ray Serve LLM."""
     cfg = load_config(write(tmp_path, CONTRACT_YAML), {STREAM_VAR: "50"})
-    assert cfg["stream_batching_interval_ms"] == 0
+    assert cfg["stream_batching_interval_ms"] == 20
     assert serve_app.RAY_STREAM_INTERVAL_VAR == STREAM_VAR
 
 
@@ -565,13 +577,14 @@ def test_ray_serve_llms_variable_must_be_a_number(tmp_path, raw):
 
 @pytest.mark.parametrize("raw", [" 50 ", "0", "12.5", "1e3"])
 def test_ray_serve_llms_variable_accepts_what_float_accepts(tmp_path, raw):
-    assert load_config(write(tmp_path, CONTRACT_YAML), {STREAM_VAR: raw})["stream_batching_interval_ms"] == 0
+    assert load_config(write(tmp_path, CONTRACT_YAML), {STREAM_VAR: raw})["stream_batching_interval_ms"] == 20
 
 
 @pytest.mark.parametrize(
     "env, interval, text",
     [
         ({}, 0, "stream_batching_interval_ms=0"),
+        ({}, 20, "stream_batching_interval_ms=20"),
         ({STREAM_VAR: "50"}, 12.5, "stream_batching_interval_ms=12.5"),
         ({}, None, f"stream_batching_interval_ms=null: Ray Serve LLM's own setting ({STREAM_VAR}=unset, so 50)"),
         ({STREAM_VAR: "50.0"}, None, f"({STREAM_VAR}=50.0)"),
@@ -846,7 +859,7 @@ def test_main_print_config_needs_no_ray(tmp_path, monkeypatch, capsys):
     assert serve_app.main(["--config", path, "--print-config"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["llm_config"]["engine_kwargs"]["revision"] == REV
-    assert out["llm_config"]["experimental_configs"] == {"stream_batching_interval_ms": 0}
+    assert out["llm_config"]["experimental_configs"] == {"stream_batching_interval_ms": 20}
     assert out["config"]["app_name"] == "llm"
     assert not stale.exists(), "a stale ready file must be removed at start"
     assert "HF_TOKEN" not in serve_app.os.environ

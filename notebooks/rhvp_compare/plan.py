@@ -77,6 +77,11 @@ SHARED_GPU_MEMORY_UTILIZATION = 0.4
 #: What each replica on a shared GPU leaves of the GPU's memory outside its share, for its CUDA context: two
 #: replicas on one GPU may ask for at most 0.5 - 0.025 each (the server's SHARED_GPU_RESERVE, the same 0.025).
 SHARED_GPU_RESERVE = 0.025
+#: How often, in milliseconds, a ray-serve-llm side writes a streamed answer: the pattern server's own default
+#: (inference-server/serve_app.py DEFAULTS["stream_batching_interval_ms"], charts/all/ray-serve-llm/values.yaml
+#: server.streamBatchingIntervalMs), set through Ray Serve LLM's RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS so that an
+#: image of the server built before that key existed sends tokens the same way. A side's env can set another value.
+RAY_SERVE_LLM_STREAM_INTERVAL_MS = "20"
 PRESETS = ("vllm-openai", "ray-serve-llm", "guidellm-mock", "custom")
 ENERGY_SOURCES = ("auto", "dcgm", "nvidia-smi", "none")
 ENERGY_LABEL = "GPU-only power"
@@ -703,9 +708,10 @@ def side_spec(plan: Mapping, side: Mapping) -> dict:
     elif side["preset"] == "ray-serve-llm":
         command = command or ["/opt/app-root/src/entrypoint.sh"]
         llm_config = True
-        # Ray Serve LLM's own switch for sending each streamed token as soon as it is generated (its default is a
-        # write every 50 ms). RHVP_STREAM_BATCHING_INTERVAL_MS=null sets stream_batching_interval_ms to null over
-        # whatever llm.yaml the side reads: on docker llm_yaml's (null already), on OpenShift the live server's
+        # Ray Serve LLM's own setting for how often it writes a streamed answer (its default is a write every 50 ms)
+        # is set to the pattern server's default (RAY_SERVE_LLM_STREAM_INTERVAL_MS), so a side sends tokens as an
+        # install of the server does. RHVP_STREAM_BATCHING_INTERVAL_MS=null sets stream_batching_interval_ms to null
+        # over whatever llm.yaml the side reads: on docker llm_yaml's (null already), on OpenShift the live server's
         # ConfigMap (kube.py), which may hold another value. So the variable decides on every image of the server,
         # including ones built before that key existed (they ignore the key and the new variable); a side's env
         # can set either to another value.
@@ -714,7 +720,7 @@ def side_spec(plan: Mapping, side: Mapping) -> dict:
                     "RHVP_GPU_MEMORY_UTILIZATION": str(server["gpu_memory_utilization"]),
                     "RHVP_MAX_MODEL_LEN": str(server["max_model_len"]),
                     "RHVP_STREAM_BATCHING_INTERVAL_MS": "null",
-                    "RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS": "0"})
+                    "RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS": RAY_SERVE_LLM_STREAM_INTERVAL_MS})
     elif side["preset"] == "guidellm-mock":
         command = command or ["guidellm", "mock-server"]
         args = ["--host", "0.0.0.0", "--port", str(server["port"]), "--model", model["id"]]
@@ -728,7 +734,7 @@ def llm_yaml(plan: Mapping) -> str:
     """llm.yaml for the pattern's own Ray Serve LLM image, from the plan's model and server settings (JSON is
     valid YAML, so no YAML library is needed). The docker backend mounts it; on OpenShift a side reads the live
     server's ConfigMap instead. stream_batching_interval_ms is null, as side_spec's RHVP_STREAM_BATCHING_INTERVAL_MS
-    also makes it on either backend, so the side's RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS (0 from side_spec) sets
+    also makes it on either backend, so the side's RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS (20 from side_spec) sets
     the interval; an image built before the key existed logs that it ignores the key, and the variable sets the
     interval there too."""
     model, server = plan["model"], plan["server"]

@@ -65,13 +65,15 @@ writes each only when it differs from the default)::
 How Ray Serve LLM sends a streamed answer, and its default (the chart writes
 it only when it differs from the default)::
 
-    stream_batching_interval_ms: 0  # 0: each token as soon as vLLM gives it.
-                                    # 0.001 to 60000 milliseconds: what has
-                                    # arrived, in one write each time that
-                                    # long has passed. null: Ray Serve LLM's
-                                    # own setting (variable
-                                    # RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS,
-                                    # 50 when unset).
+    stream_batching_interval_ms: 20  # 0.001 to 60000 milliseconds: what
+                                     # has arrived, in one write each time
+                                     # that long has passed (the last write
+                                     # goes out as soon as the answer ends).
+                                     # 0: each token as soon as vLLM gives
+                                     # it, one write per token. null: Ray
+                                     # Serve LLM's own setting (variable
+                                     # RAYLLM_MODEL_RESPONSE_BATCH_TIMEOUT_MS,
+                                     # 50 when unset).
 
 Environment overrides (a variable that is unset or empty changes nothing):
 ``RHVP_MODEL_ID``, ``RHVP_MODEL_SOURCE``, ``RHVP_MODEL_REVISION``,
@@ -148,7 +150,11 @@ DEFAULTS: Dict[str, Any] = {
     "http_host": "0.0.0.0",
     "http_port": 8000,
     "metrics_port": 8080,
-    "stream_batching_interval_ms": 0,
+    # 20 ms: Ray Serve LLM then carries one message per write instead of one per token from the replica to the
+    # router and on to the proxy, so 32 streams make at most 32 x 50 = 1,600 messages a second whatever the token
+    # rate; a token waits at most 20 ms, the first one included, and the last write goes out as soon as the answer
+    # ends, so a whole answer takes no longer.
+    "stream_batching_interval_ms": 20,
 }
 KNOWN_KEYS = frozenset(DEFAULTS) | frozenset(REQUIRED_KEYS)
 
