@@ -1,4 +1,4 @@
-# vLLM + Ray Serve inference server: a community GitOps pattern by Eugo
+# vLLM + Ray Serve inference server: a community GitOps pattern by [Eugo](https://eugo.io/)
 
 This [Validated Pattern](https://validatedpatterns.io/) deploys an OpenAI-compatible LLM server on Red Hat®
 OpenShift® through Red Hat OpenShift GitOps. The server is a single pod that runs Ray Serve LLM with the vLLM engine. The cluster builds
@@ -8,6 +8,8 @@ own), and Vault with External Secrets for an optional Hugging Face token. It add
 times the server.
 
 **Community sandbox pattern by Eugo — not produced, supported or validated by Red Hat.**
+
+To work with Eugo, visit [eugo.io](https://eugo.io/) or write to [info@eugo.io](mailto:info@eugo.io).
 
 Eugo, which maintains this pattern, runs an HPC platform that rebuilds open-source native and Python packages,
 PyTorch and vLLM among them, from source. This pattern does not use it: it installs stock packages only. More at
